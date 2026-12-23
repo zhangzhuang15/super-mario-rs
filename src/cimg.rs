@@ -1,112 +1,68 @@
-use core::ptr;
-use sdl2::libc::{self, c_int};
-use sdl2::sys::{
-    SDL_CreateTextureFromSurface, SDL_DestroyTexture, SDL_FreeSurface, SDL_LoadBMP_RW, SDL_MapRGB,
-    SDL_QueryTexture, SDL_RWFromFile, SDL_Rect, SDL_RenderCopy, SDL_RenderCopyEx, SDL_Renderer,
-    SDL_RendererFlip, SDL_SetColorKey, SDL_Texture,
-};
+use sdl2::rect::Rect;
+use sdl2::render::{Canvas, Texture, TextureCreator, TextureQuery};
+use sdl2::surface::Surface;
+use sdl2::video::{Window, WindowContext};
 
-pub(crate) struct CIMG {
-    img: *mut SDL_Texture,
-    rect: SDL_Rect,
+pub struct CIMG<'a> {
+    pub img: Texture<'a>,
+    pub rect: Rect,
 }
 
-impl CIMG {
-    pub fn from(file_name: String, render: *mut SDL_Renderer) -> CIMG {
-        let mut file_name = format!("files/images/{}.bmp", file_name);
+impl<'a> CIMG<'a> {
+    pub fn from(frame_name: String, creator: &'a TextureCreator<WindowContext>) -> Self {
+        let texture = {
+            let file_name = format!("files/images/{}.bmp", frame_name);
+            let error_info = format!("fail to load bmp from {}", file_name);
+            let mut surface = Surface::load_bmp(file_name).expect(error_info.as_str());
+            surface
+                .set_color_key(true, (255, 0, 255).into())
+                .expect("fail to set color key for surface");
 
-        let bmp_rw =
-            unsafe { SDL_RWFromFile(file_name.as_mut_ptr() as *mut i8, "r".as_ptr() as *const i8) };
-
-        let surface = unsafe { SDL_LoadBMP_RW(bmp_rw, 0 as c_int) };
-
-        let key = unsafe { SDL_MapRGB((*surface).format, 255, 0, 255) };
-        unsafe {
-            SDL_SetColorKey(surface, 1 as c_int, key);
-        }
-
-        let img = unsafe { SDL_CreateTextureFromSurface(render, surface) };
-
-        let mut width = 0;
-        let mut height = 0;
-        unsafe {
-            SDL_QueryTexture(
-                img,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                &mut width,
-                &mut height,
-            );
+            surface
+                .as_texture(creator)
+                .expect("fail to create texture from surface")
         };
 
-        let cimg = CIMG {
-            img: img,
-            rect: SDL_Rect {
-                x: 0,
-                y: 0,
-                w: width,
-                h: height,
-            },
-        };
+        let TextureQuery { width, height, .. } = texture.query();
+        let rect = Rect::new(0, 0, width, height);
 
-        unsafe {
-            SDL_FreeSurface(surface);
-        };
-
-        cimg
+        CIMG { img: texture, rect }
     }
 
-    pub fn draw(&mut self, render: *mut SDL_Renderer, x_offset: i32, y_offset: i32, rotate: bool) {
-        self.rect.x = x_offset;
-        self.rect.y = y_offset;
+    pub fn draw_with_offset(&mut self, canvas: &mut Canvas<Window>, x_offset: i32, y_offset: i32) {
+        self.rect.set_x(x_offset);
+        self.rect.set_y(y_offset);
+        let _ = canvas.copy(&self.img, None, self.rect);
+    }
 
-        if rotate {
-            unsafe {
-                SDL_RenderCopyEx(
-                    render,
-                    self.img,
-                    ptr::null(),
-                    &self.rect as *const _,
-                    180.0,
-                    ptr::null(),
-                    SDL_RendererFlip::SDL_FLIP_VERTICAL,
-                );
+    pub fn draw_with_offset_rotate(
+        &mut self,
+        canvas: &mut Canvas<Window>,
+        x_offset: i32,
+        y_offset: i32,
+        rotate: bool,
+    ) {
+        self.rect.set_x(x_offset);
+        self.rect.set_y(y_offset);
+
+        match rotate {
+            true => {
+                let _ = canvas.copy_ex(&self.img, None, self.rect, 180.0, None, false, true);
             }
-        } else {
-            unsafe {
-                SDL_RenderCopy(render, self.img, ptr::null(), &self.rect as *const _);
+            false => {
+                let _ = canvas.copy(&self.img, None, self.rect);
             }
-        }
+        };
     }
 
-    pub fn draw_vert(&mut self, render: *mut SDL_Renderer, x_offset: i32, y_offset: i32) {
-        self.rect.x = x_offset;
-        self.rect.y = y_offset;
-
-        unsafe {
-            SDL_RenderCopyEx(
-                render,
-                self.img,
-                ptr::null(),
-                &self.rect as *const _,
-                180.0,
-                ptr::null(),
-                SDL_RendererFlip::SDL_FLIP_HORIZONTAL,
-            );
-        }
+    /// 图片上下翻折后，绘制到窗口
+    pub fn draw_vert(&mut self, canvas: &mut Canvas<Window>, x_offset: i32, y_offset: i32) {
+        self.rect.set_x(x_offset);
+        self.rect.set_y(y_offset);
+        let _ = canvas.copy_ex(&self.img, None, self.rect, 180.0, None, true, false);
     }
 
-    pub fn draw_rect(&mut self, render: *mut SDL_Renderer, crop: SDL_Rect, rect: SDL_Rect) {
-        unsafe {
-            SDL_RenderCopy(render, self.img, &crop as *const _, &rect as *const _);
-        }
-    }
-}
-
-impl Drop for CIMG {
-    fn drop(&mut self) {
-        unsafe {
-            SDL_DestroyTexture(self.img);
-        }
+    pub fn draw_rect(&mut self, canvas: &mut Canvas<Window>, src: Rect, dst: Rect) {
+        let _ = canvas.copy(&self.img, src, dst);
     }
 }

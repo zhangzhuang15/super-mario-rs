@@ -1,0 +1,51 @@
+#[derive(Copy, Clone, PartialEq, Eq)]
+#[repr(u8)]
+pub enum MusicState {
+    NOTHING,
+    OVERWORLD,
+    OVERWORLDFAST,
+    UNDERWORLD,
+    UNDERWORLDFAST,
+    UNDERWATER,
+    UNDERWATERFAST,
+    CASTLE,
+    CASTLEFAST,
+    LOWTIME,
+    STAR,
+    STARFAST,
+    SCORERING,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ChunkState {
+    COIN,
+    BLOCKBREAK,
+    BLOCKHIT,
+    BOOM,
+    BOWSERFALL,
+    BRIDGEBREAK,
+    BULLETBILL,
+    DEATH,
+    FIRE,
+    FIREBALL,
+    GAMEOVER,
+    INTERMISSION,
+    JUMP,
+    JUMPBIG,
+    LEVELEND,
+    LOWTIME,
+    MUSHROOMAPPER,
+    MUSHROOMMEAT,
+    ONEUP,
+    PASUE,
+    PIPE,
+    RAINBOOM,
+    SHOT,
+    SHRINK,
+    STOMP,
+    SWIM,
+    VINE,
+    CASTLEEND,
+    PRINCESSMUSIC,
+}

@@ -8,4 +8,17 @@ keywords = ["super mario", "game", "sdl2"]
 categories = ["games"]
 
 [dependencies]
-sdl2 = { version = "0.37.0", features = ["image", "mixer", "ttf"] }
+sdl2 = { version = "0.39.0", default-features = false, features = ["image", "mixer", "ttf", "use-vcpkg", "static-link"]}
+
+[package.metadata.vcpkg]
+git = "git@github.com:microsoft/vcpkg.git"
+branch = "master"
+dependencies = [
+    "sdl2",
+    "sdl2-image[libjpeg-turbo,tiff,libwebp]",
+    "sdl2-mixer",
+    "sdl2-ttf"
+]
+
+[package.metadata.vcpkg.target.aarch64-apple-darwin]
+triplet = "arm64-osx"

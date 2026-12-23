@@ -1,28 +1,29 @@
-use std::collections::HashMap;
-
 use sdl2::{
     mixer::{Channel, Chunk, Music, open_audio},
     sys::mixer::MIX_DEFAULT_FORMAT,
 };
 
-pub(crate) struct MusicManager {
-    /// Save long music, such as background music
-    music_table: HashMap<&'static str, Music<'static>>,
-    /// Save short music, such as Mario jumping music
-    chunk_music_table: HashMap<&'static str, Chunk>,
+use crate::{
+    enums::{ChunkState, MusicState},
+    event::Event,
+    map::Map,
+};
+
+/// MusicManager对应的是cpp版的Music
+pub struct MusicManager<'a> {
     pub volume: i32,
-    current_music_name: Option<&'static str>,
-    current_chunk_name: Option<&'static str>,
-    music_is_stopped: bool,
+    pub music_stopped: bool,
+    pub current_music_state: MusicState,
+    music_vec: Vec<Music<'a>>,
+    chunk_vec: Vec<Chunk>,
 }
 
-impl MusicManager {
+#[allow(unused_assignments)]
+impl<'a> MusicManager<'a> {
     pub fn new() -> Self {
         open_audio(44100, MIX_DEFAULT_FORMAT as u16, 2, 2048).expect("fail to open audio");
 
-        let mut music_table: HashMap<&'static str, Music> = HashMap::new();
-
-        let wav_names = vec![
+        let wav_names = [
             "overworld",
             "overworld-fast",
             "underground",
@@ -36,16 +37,12 @@ impl MusicManager {
             "starmusic-fast",
             "scorering",
         ];
-        wav_names.into_iter().for_each(|wav_name| {
-            music_table.insert(
-                wav_name,
-                Music::from_file(format!("files/sounds/{}.wav", wav_name))
-                    .expect(format!("fail to load {}.wav", wav_name).as_str()),
-            );
-        });
+        let music_vec: Vec<Music> = wav_names
+            .into_iter()
+            .map(|wav_name| load_music(wav_name))
+            .collect();
 
-        let mut chunk_music_table: HashMap<&'static str, Chunk> = HashMap::new();
-        let chunk_music_names = vec![
+        let chunk_music_names = [
             "coin",
             "blockbreak",
             "blockhit",
@@ -76,24 +73,80 @@ impl MusicManager {
             "castleend",
             "princessmusic",
         ];
-        chunk_music_names.into_iter().for_each(|chunk_music_name| {
-            chunk_music_table.insert(
-                chunk_music_name,
-                Chunk::from_file(format!("files/sounds/{}.wav", chunk_music_name))
-                    .expect(format!("fail to load chunk music {}.wav", chunk_music_name).as_str()),
-            );
-        });
+        let chunk_vec: Vec<Chunk> = chunk_music_names
+            .into_iter()
+            .map(|chunk_name| load_chunk(chunk_name))
+            .collect();
 
         let volume = 100;
         Music::set_volume(volume);
 
         MusicManager {
             volume,
-            chunk_music_table,
-            music_table,
-            current_chunk_name: None,
-            current_music_name: None,
-            music_is_stopped: true,
+            music_stopped: true,
+            current_music_state: MusicState::NOTHING,
+            music_vec,
+            chunk_vec,
+        }
+    }
+
+    pub fn change_music(
+        &mut self,
+        map: &mut Map,
+        event: &Event,
+        music_by_level: bool,
+        force: bool,
+    ) {
+        let mut music_state = self.current_music_state;
+
+        if music_by_level {
+            if map.in_event && event.in_event {
+                music_state = MusicState::NOTHING;
+                self.play_chunk(ChunkState::INTERMISSION);
+            } else {
+                music_state = match map.current_level_type() {
+                    0 | 4 => {
+                        if map.map_time > 90 {
+                            MusicState::OVERWORLD
+                        } else {
+                            MusicState::OVERWORLDFAST
+                        }
+                    }
+                    1 => {
+                        if map.map_time > 90 {
+                            MusicState::UNDERWORLD
+                        } else {
+                            MusicState::UNDERWORLDFAST
+                        }
+                    }
+                    2 => {
+                        if map.map_time > 90 {
+                            MusicState::UNDERWATER
+                        } else {
+                            MusicState::UNDERWATERFAST
+                        }
+                    }
+                    3 => {
+                        if map.map_time > 90 {
+                            MusicState::CASTLE
+                        } else {
+                            MusicState::CASTLEFAST
+                        }
+                    }
+                    100 => {
+                        self.play_chunk(ChunkState::INTERMISSION);
+                        map.set_level_type(0);
+                        MusicState::NOTHING
+                    }
+                    _ => MusicState::NOTHING,
+                }
+            }
+
+            if self.current_music_state != music_state || force {
+                self.stop_music();
+                self.current_music_state = music_state;
+                self.play_music();
+            }
         }
     }
 
@@ -102,73 +155,67 @@ impl MusicManager {
         Music::set_volume(volume);
     }
 
-    pub fn stop_current_music(&mut self) {
-        if self.music_is_stopped {
-            return;
+    pub fn play_music(&mut self) {
+        match self.current_music_state {
+            MusicState::NOTHING => {
+                self.stop_music();
+            }
+            _ => {
+                let id = self.current_music_state as usize - 1;
+                let _ = self.music_vec[id].play(-1);
+                self.music_stopped = false;
+            }
         }
-
-        Music::halt();
-        self.music_is_stopped = true;
     }
 
-    /// If current music is paused, we resume it;
-    /// If current music is running, we pause it;
-    pub fn pause_or_recover_current_music(&mut self) {
+    pub fn play_the_music(&mut self, music_state: MusicState) {
+        match music_state {
+            MusicState::NOTHING => {
+                self.stop_music();
+            }
+            _ => {
+                let id = music_state as usize - 1;
+                let _ = self.music_vec[id].play(-1);
+                self.music_stopped = false;
+            }
+        };
+        self.current_music_state = music_state;
+    }
+
+    pub fn play_chunk(&mut self, chunk_state: ChunkState) {
+        let chunk = &mut self.chunk_vec[chunk_state as usize];
+        chunk.set_volume(self.volume);
+        let _ = Channel::all().play(chunk, 0);
+    }
+
+    pub fn stop_music(&mut self) {
+        if !self.music_stopped {
+            Music::halt();
+            self.music_stopped = true;
+        }
+    }
+
+    pub fn pause_music(&mut self) {
         if Music::is_paused() {
             Music::resume();
-            self.music_is_stopped = false;
-            return;
-        }
-
-        Music::pause();
-        self.music_is_stopped = true;
-    }
-
-    pub fn play_current_music(&mut self) {
-        if !self.music_is_stopped {
-            return;
-        }
-
-        match self.current_music_name {
-            None => {
-                println!("current music is none! refuse to play music!");
-            }
-            Some(music_name) => {
-                let music = self.music_table.get_mut(music_name);
-                if music.is_none() {
-                    println!("cannot find music {}.wav", music_name);
-                } else {
-                    let music = music.unwrap();
-                    music.play(-1);
-                    self.music_is_stopped = false;
-                }
-            }
+            self.music_stopped = false;
+        } else {
+            Music::pause();
+            self.music_stopped = true;
         }
     }
+}
 
-    pub fn play_specific_music(&mut self, music_name: &'static str) {
-        if !self.music_table.contains_key(music_name) {
-            self.stop_current_music();
-            return;
-        }
+fn load_music<'a>(filename: &'a str) -> Music<'a> {
+    let path = format!("files/sounds/{}.wav", filename);
+    let error_info = format!("fail to load {}", path);
+    let music = Music::from_file(path).expect(error_info.as_str());
+    music
+}
 
-        let music = self.music_table.get_mut(music_name).unwrap();
-        music.play(-1);
-
-        self.music_is_stopped = false;
-        self.current_music_name = music_name.into();
-    }
-
-    pub fn play_chunk_music(&mut self, chunk_music_name: &'static str) {
-        if !self.chunk_music_table.contains_key(chunk_music_name) {
-            println!("cannot find {}.wav, refuse to play it", chunk_music_name);
-            return;
-        }
-
-        let chunk_music = self.chunk_music_table.get_mut(chunk_music_name).unwrap();
-        chunk_music.set_volume(self.volume);
-
-        Channel::all().play(&chunk_music, 0);
-        self.current_chunk_name = chunk_music_name.into();
-    }
+fn load_chunk(chunkname: &str) -> Chunk {
+    let path = format!("files/sounds/{}.wav", chunkname);
+    let error_info = format!("fail to load {}", path);
+    let chunk = Chunk::from_file(path).expect(error_info.as_str());
+    chunk
 }

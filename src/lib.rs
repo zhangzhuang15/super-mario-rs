@@ -1,0 +1,16 @@
+pub mod cfg;
+mod cimg;
+pub mod game_manager;
+pub mod menu_manager;
+// mod core;
+// mod main_menu;
+mod block;
+mod enums;
+mod event;
+mod map;
+mod map_level;
+mod music_manager;
+mod objects;
+pub mod player;
+mod sprite;
+mod text;
