@@ -139,7 +139,7 @@ impl LikeMinion for Koppa {
                     } else {
                         let left_edge = (self.minion.xy.0 + self.minion.hit_box_xy.0 as f32) / 2f32;
                         let left_edge_max_value =
-                            player.x - map.x + (player.hit_box_x() / 2) as f32;
+                            (player.x - map.x + player.hit_box_x() as f32) / 2f32;
                         self.minion.move_direction = if left_edge < left_edge_max_value {
                             Direction::Left
                         } else {

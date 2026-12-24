@@ -3400,7 +3400,7 @@ impl<'a> Map<'a> {
         }
 
         if !player.unkillable {
-            player.set_nums_of_lives(player.life - 1);
+            player.set_power_lvl(player.power_lvl - 1, music_manager, self);
         }
     }
 
@@ -3434,6 +3434,7 @@ impl<'a> Map<'a> {
         }
     }
 
+    /// 处理超级马里奥最终升旗
     fn end_use(
         &mut self,
         event: &mut Event,
@@ -3457,6 +3458,7 @@ impl<'a> Map<'a> {
         let threshold_fourth = game_height - 16 - 4 * 32;
         let player_y_pos = player.y as i32;
 
+        // 根据超级马里奥摸到的旗子高度，决定它得到了多少分数
         map_resource.flag.as_mut().and_then(|f| {
             let val = if player_y_pos < threshold_lowest {
                 5000

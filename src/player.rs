@@ -1832,7 +1832,8 @@ impl<'a> Player<'a> {
         if self.power_lvl > 0 {
             music_manager.play_chunk(ChunkState::SHRINK);
             self.in_level_down_animation = true;
-            self.in_level_animation_frame_id = 180;
+            // 加入缩小的过渡动画，180帧，避免瞬间缩小
+            self.in_level_down_animation_frame_id = 180;
             self.in_level_animation = true;
             self.in_level_animation_frame_id = 0;
             self.power_lvl = 0;

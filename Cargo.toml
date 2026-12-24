@@ -7,6 +7,9 @@ edition = "2024"
 keywords = ["super mario", "game", "sdl2"]
 categories = ["games"]
 
+[lib]
+crate-type = ["lib"]
+
 [dependencies]
 sdl2 = { version = "0.39.0", default-features = false, features = ["image", "mixer", "ttf", "use-vcpkg", "static-link"]}
 
